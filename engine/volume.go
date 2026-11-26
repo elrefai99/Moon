@@ -62,6 +62,17 @@ func OpenVolume(input string) (*Volume, error) {
 	if err != nil {
 		return nil, err
 	}
+	rootPath, err := windows.UTF16PtrFromString(drive + `\`)
+	if err != nil {
+		return nil, err
+	}
+	var fileSystem [32]uint16
+	if err := windows.GetVolumeInformation(rootPath, nil, 0, nil, nil, nil, &fileSystem[0], uint32(len(fileSystem))); err != nil {
+		return nil, fmt.Errorf("cannot inspect volume %s: %w", drive, err)
+	}
+	if windows.UTF16ToString(fileSystem[:]) != "NTFS" {
+		return nil, fmt.Errorf("volume %s uses %s; Moon requires NTFS", drive, windows.UTF16ToString(fileSystem[:]))
+	}
 
 	token, err := windows.OpenCurrentProcessToken()
 	if err != nil {
@@ -87,13 +98,9 @@ func OpenVolume(input string) (*Volume, error) {
 	reader := &countingReaderAt{reader: file}
 	profile := parser.NewNTFSProfile()
 	boot := profile.NTFS_BOOT_SECTOR(reader, 0)
-	if boot.Oemname() != "NTFS    " {
-		file.Close()
-		return nil, fmt.Errorf("volume %s is not NTFS", drive)
-	}
 	if err := boot.IsValid(); err != nil {
 		file.Close()
-		return nil, fmt.Errorf("invalid NTFS boot sector on %s: %w", drive, err)
+		return nil, fmt.Errorf("Windows reports %s as NTFS, but its boot sector is invalid: %w", drive, err)
 	}
 
 	ntfs, err := parser.GetNTFSContext(reader, 0)

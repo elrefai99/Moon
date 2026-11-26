@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/sys/windows"
 	"moon/engine"
 )
 
@@ -30,6 +31,31 @@ func (a *Application) Startup(ctx context.Context) {
 
 func (a *Application) Shutdown(context.Context) {
 	a.CancelScan()
+}
+
+func (a *Application) ListVolumes() ([]string, error) {
+	drives, err := windows.GetLogicalDrives()
+	if err != nil {
+		return nil, err
+	}
+	volumes := make([]string, 0)
+	for letter := uint32('A'); letter <= uint32('Z'); letter++ {
+		if drives&(1<<(letter-'A')) == 0 {
+			continue
+		}
+		root, err := windows.UTF16PtrFromString(string(rune(letter)) + `:\`)
+		if err != nil {
+			return nil, err
+		}
+		var fileSystem [32]uint16
+		if err := windows.GetVolumeInformation(root, nil, 0, nil, nil, nil, &fileSystem[0], uint32(len(fileSystem))); err != nil {
+			continue
+		}
+		if windows.UTF16ToString(fileSystem[:]) == "NTFS" {
+			volumes = append(volumes, string(rune(letter))+":")
+		}
+	}
+	return volumes, nil
 }
 
 func (a *Application) ScanVolume(drive string) (ScanSummary, error) {
