@@ -10,6 +10,7 @@ import (
 )
 
 func main() {
+	application := &app.Application{}
 	err := wails.Run(&options.App{
 		Title:     "Moon",
 		Width:     1080,
@@ -19,7 +20,9 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: app.Assets,
 		},
-		Bind: []interface{}{app.Application{}},
+		OnStartup:  application.Startup,
+		OnShutdown: application.Shutdown,
+		Bind:       []interface{}{application},
 	})
 	if err != nil {
 		os.Exit(1)
